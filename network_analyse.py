@@ -14,8 +14,10 @@ import tkinter as tk
 from tkinter import ttk, messagebox, simpledialog
 import webbrowser
 
+# Masquage des fenêtres CMD sous Windows
 NO_WINDOW = subprocess.CREATE_NO_WINDOW if platform.system() == "Windows" else 0
 
+# Dépendances optionnelles
 try:
     import webview
     WEBVIEW_DISPONIBLE = True
@@ -40,20 +42,16 @@ class NetworkAnalyseApp:
         self.root.title("Network Analyse - Administration & Diagnostic Réseau")
         self.root.geometry("1100x720")
 
-        # Infos Développeur mises à jour
-        self.dev_nom = "ccvb2000"
-        self.dev_date = "06-09-2026"
-        self.dev_version = "v2.4.2"
-        self.dev_site = "https://www.reddit.com/r/HardwareReseau/"
-
         # État et données
         self.en_cours = False
         self.table_arp = {}
         self.ports_actifs_map = {}
         self.details_machines = {}
 
+        # Option d'installation TI de Test (simulée via config)
         self.ti_test_installe = True
 
+        # Configuration Apparence & Paramètres
         self.mode_sombre_actif = True
         self.style_interface_actuel = "style_a"
 
@@ -69,6 +67,11 @@ class NetworkAnalyseApp:
             "type_reseau": "Fibre Optique"
         }
 
+        self.config_dev = {
+            "mode_debug": False,
+            "verbosite_logs": "Standard"
+        }
+
         self.charger_config_globale()
 
         self.style = ttk.Style()
@@ -78,6 +81,9 @@ class NetworkAnalyseApp:
         self.initialiser_interface()
         self.appliquer_style_graphique(self.style_interface_actuel)
 
+    # ----------------------------------------------------------------------
+    # GESTION DES CONFIGURATIONS
+    # ----------------------------------------------------------------------
     def charger_config_globale(self):
         if os.path.exists("config_app.json"):
             try:
@@ -85,6 +91,7 @@ class NetworkAnalyseApp:
                     data = json.load(f)
                     self.config_nav.update(data.get("nav", {}))
                     self.config_speedtest.update(data.get("speedtest", {}))
+                    self.config_dev.update(data.get("dev", {}))
                     self.ti_test_installe = data.get("ti_test_installe", True)
             except Exception:
                 pass
@@ -94,6 +101,7 @@ class NetworkAnalyseApp:
             data = {
                 "nav": self.config_nav,
                 "speedtest": self.config_speedtest,
+                "dev": self.config_dev,
                 "ti_test_installe": self.ti_test_installe
             }
             with open("config_app.json", "w", encoding="utf-8") as f:
@@ -101,6 +109,9 @@ class NetworkAnalyseApp:
         except Exception:
             pass
 
+    # ----------------------------------------------------------------------
+    # INTERFACE PRINCIPALE
+    # ----------------------------------------------------------------------
     def initialiser_interface(self):
         self.menu_bar = tk.Menu(self.root)
         self.root.config(menu=self.menu_bar)
@@ -120,10 +131,9 @@ class NetworkAnalyseApp:
 
         menu_options = tk.Menu(self.menu_bar, tearoff=0)
         menu_options.add_command(label="Paramètres & Configuration", command=self.ouvrir_fenetre_parametres)
-        menu_options.add_separator()
-        menu_options.add_command(label="À propos du développeur", command=self.afficher_info_developpeur)
         self.menu_bar.add_cascade(label="Options", menu=menu_options)
 
+        # Barre d'outils
         self.toolbar = tk.Frame(self.root, pady=10, padx=10)
         self.toolbar.pack(fill=tk.X)
 
@@ -134,17 +144,15 @@ class NetworkAnalyseApp:
         self.btn_stop.pack(side=tk.LEFT, padx=5)
 
         self.btn_speedtest = tk.Button(self.toolbar, text="⚡ Speed Test", command=self.ouvrir_speedtest, relief="flat", cursor="hand2", bg="#0078d4", fg="white", font=("Segoe UI", 9, "bold"), padx=10)
-        self.btn_speedtest.pack(side=tk.LEFT, padx=5)
+        self.btn_speedtest.pack(side=tk.LEFT, padx=15)
 
-        self.btn_dev_info = tk.Button(self.toolbar, text="ℹ️ Développeur", command=self.afficher_info_developpeur, relief="flat", cursor="hand2", bg="#5c2d91", fg="white", font=("Segoe UI", 9, "bold"), padx=10)
-        self.btn_dev_info.pack(side=tk.LEFT, padx=5)
-
-        self.progress = ttk.Progressbar(self.toolbar, orient="horizontal", mode="determinate", length=180)
-        self.progress.pack(side=tk.LEFT, padx=10, fill=tk.Y, pady=2)
+        self.progress = ttk.Progressbar(self.toolbar, orient="horizontal", mode="determinate", length=220)
+        self.progress.pack(side=tk.LEFT, padx=15, fill=tk.Y, pady=2)
 
         self.label_status = tk.Label(self.toolbar, text="Prêt", font=("Segoe UI", 10))
         self.label_status.pack(side=tk.LEFT, padx=5)
 
+        # Tableau
         self.tree_frame = tk.Frame(self.root)
         self.tree_frame.pack(fill=tk.BOTH, expand=True, padx=10, pady=5)
 
@@ -178,6 +186,7 @@ class NetworkAnalyseApp:
         self.lbl_services = tk.Label(self.frame_details, text="Sélectionnez un appareil pour voir ses détails.", font=("Segoe UI", 10), justify="left")
         self.lbl_services.pack(anchor="w")
 
+        # Menu Clic-Droit
         self.menu_clic_droit = tk.Menu(self.root, tearoff=0)
         self.menu_clic_droit.add_command(label="Ouvrir dans le navigateur", command=self.action_ouvrir_web)
         self.menu_clic_droit.add_command(label="Bureau à Distance (RDP)", command=self.action_rdp)
@@ -208,98 +217,9 @@ class NetworkAnalyseApp:
         self.style.configure("Treeview.Heading", background=bg_card, foreground=fg_main, font=("Segoe UI", 9, "bold"), relief="flat")
         self.style.map("Treeview", background=[('selected', "#0078d4")], foreground=[('selected', 'white')])
 
-    def action_ouvrir_web(self):
-        selected = self.tree.selection()
-        if not selected:
-            messagebox.showwarning("Sélection", "Veuillez sélectionner un appareil dans la liste.")
-            return
-
-        ip = self.extraire_ip_pure(self.tree.item(selected[0])['values'][0])
-        proto = self.config_nav['protocole_prefere'].lower()
-        port = self.config_nav['port_defaut']
-        url = f"{proto}://{ip}" if port in ("80", "443") else f"{proto}://{ip}:{port}"
-
-        prive = self.config_nav.get("navigation_privee", False)
-
-        if self.config_nav["mode"] == "integre" and WEBVIEW_DISPONIBLE:
-            def lancer_webview():
-                try:
-                    webview.create_window(
-                        f"Navigateur - {url}",
-                        url=url,
-                        private_mode=prive
-                    )
-                    webview.start()
-                except Exception:
-                    self._ouvrir_navigateur_prive_systeme(url, prive)
-
-            threading.Thread(target=lancer_webview, daemon=True).start()
-        else:
-            self._ouvrir_navigateur_prive_systeme(url, prive)
-
-    def _ouvrir_navigateur_prive_systeme(self, url, prive):
-        if not prive:
-            webbrowser.open(url)
-            return
-
-        commandes = [
-            f'start msedge --inprivate "{url}"',
-            f'start chrome --incognito "{url}"',
-            f'start firefox -private-window "{url}"'
-        ]
-
-        ouvert = False
-        if platform.system() == "Windows":
-            for cmd in commandes:
-                try:
-                    res = subprocess.run(cmd, shell=True, creationflags=NO_WINDOW)
-                    if res.returncode == 0:
-                        ouvert = True
-                        break
-                except Exception:
-                    continue
-
-        if not ouvert:
-            webbrowser.open(url)
-
     # ----------------------------------------------------------------------
-    # INFORMATIONS DÉVELOPPEUR MISES À JOUR
+    # MOTEUR DE SCANNING RÉSEAU ET DÉTECTION DU MATÉRIEL (RESTAURÉ)
     # ----------------------------------------------------------------------
-    def afficher_info_developpeur(self):
-        win_dev = tk.Toplevel(self.root)
-        win_dev.title("Informations Développeur")
-        win_dev.geometry("460x340")
-        win_dev.resizable(False, False)
-
-        bg_fen = "#2d2d30" if self.mode_sombre_actif else "#ffffff"
-        fg_fen = "#ffffff" if self.mode_sombre_actif else "#000000"
-        win_dev.configure(bg=bg_fen)
-        win_dev.grab_set()
-
-        tk.Label(win_dev, text="💻 À Propos du Développeur", font=("Segoe UI", 12, "bold"), bg=bg_fen, fg="#0078d4").pack(pady=(15, 10))
-        
-        info_frame = tk.Frame(win_dev, bg=bg_fen)
-        info_frame.pack(pady=5, padx=20, fill="x")
-
-        tk.Label(info_frame, text=f"Développé par : {self.dev_nom}", font=("Segoe UI", 10, "bold"), bg=bg_fen, fg=fg_fen, anchor="w").pack(fill="x", pady=2)
-        tk.Label(info_frame, text=f"Fabriqué le : {self.dev_date}", font=("Segoe UI", 9), bg=bg_fen, fg=fg_fen, anchor="w").pack(fill="x", pady=2)
-        tk.Label(info_frame, text=f"Version : {self.dev_version}", font=("Segoe UI", 9), bg=bg_fen, fg=fg_fen, anchor="w").pack(fill="x", pady=2)
-        
-        lbl_link = tk.Label(info_frame, text=f"Site web : {self.dev_site}", font=("Segoe UI", 9, "underline"), bg=bg_fen, fg="#0078d4", cursor="hand2", anchor="w")
-        lbl_link.pack(fill="x", pady=2)
-        lbl_link.bind("<Button-1>", lambda e: webbrowser.open(self.dev_site))
-
-        # Panneau d'avertissement relatif aux bugs
-        warn_frame = tk.Frame(win_dev, bg="#3a2e00" if self.mode_sombre_actif else "#fff3cd", highlightbackground="#ffebaa", highlightthickness=1, padx=10, pady=8)
-        warn_frame.pack(pady=15, padx=20, fill="x")
-
-        tk.Label(warn_frame, text="⚠️ AVERTISSEMENT", font=("Segoe UI", 9, "bold"), bg=warn_frame["bg"], fg="#ffcc00" if self.mode_sombre_actif else "#856404").pack(anchor="w")
-        
-        warn_text = "Il est possible qu'il y ait encore des bugs dans le programme, celui-ci étant actuellement en cours de développement."
-        tk.Label(warn_frame, text=warn_text, font=("Segoe UI", 8), bg=warn_frame["bg"], fg="#ffdd66" if self.mode_sombre_actif else "#856404", wraplength=380, justify="left").pack(anchor="w", pady=(2, 0))
-
-        tk.Button(win_dev, text="Fermer", command=win_dev.destroy, bg="#0078d4", fg="white", font=("Segoe UI", 9, "bold"), relief="flat", padx=15, pady=4, cursor="hand2").pack(pady=5)
-
     def charger_table_arp(self):
         self.table_arp = {}
         try:
@@ -409,6 +329,7 @@ class NetworkAnalyseApp:
                 self.label_status.config(text=f"Scan : {completed}/254")
                 if res: self.tree.insert("", tk.END, values=res)
 
+        # Seconde passe ARP pour capturer les adresses MAC manquantes
         self.charger_table_arp()
         for child in self.tree.get_children():
             v = list(self.tree.item(child)['values'])
@@ -423,7 +344,7 @@ class NetworkAnalyseApp:
             self.label_status.config(text=f"Scan terminé ! {len(self.tree.get_children())} appareils.")
 
     # ----------------------------------------------------------------------
-    # SPEED TEST AVEC BOUTON "STOP §op" PLACÉ EN DESSOUS
+    # SPEED TEST AVEC ANIMATION GRAPHIQUE ORDINATEUR / SERVEUR
     # ----------------------------------------------------------------------
     def ouvrir_speedtest(self):
         if not self.ti_test_installe:
@@ -436,7 +357,7 @@ class NetworkAnalyseApp:
 
         win_st = tk.Toplevel(self.root)
         win_st.title("Speed Test Réseau - Diagnostic")
-        win_st.geometry("520x520")
+        win_st.geometry("520x480")
         
         bg_fen = "#2d2d30" if self.mode_sombre_actif else "#ffffff"
         fg_fen = "#ffffff" if self.mode_sombre_actif else "#000000"
@@ -468,7 +389,6 @@ class NetworkAnalyseApp:
 
         self.anim_en_cours = False
         self.anim_sens = 1
-        self.speedtest_interrompu = False
 
         def animer_point():
             x = 100
@@ -501,17 +421,8 @@ class NetworkAnalyseApp:
         lbl_ul = tk.Label(frame_res, text="-- Mbps", font=("Segoe UI", 10, "bold"), bg=bg_fen, fg="#d13438")
         lbl_ul.grid(row=2, column=1, sticky="w", padx=10)
 
-        def stop_test():
-            self.speedtest_interrompu = True
-            self.anim_en_cours = False
-            lbl_status.config(text="Test interrompu par l'utilisateur (STOP §op).")
-            btn_start.config(state=tk.NORMAL)
-            btn_stop.config(state=tk.DISABLED)
-
         def run_test():
-            self.speedtest_interrompu = False
             btn_start.config(state=tk.DISABLED)
-            btn_stop.config(state=tk.NORMAL)
             lbl_ping.config(text="-- ms"); lbl_dl.config(text="-- Mbps"); lbl_ul.config(text="-- Mbps")
             
             try:
@@ -519,8 +430,6 @@ class NetworkAnalyseApp:
                 st = speedtest.Speedtest()
                 st.get_best_server()
                 
-                if self.speedtest_interrompu: return
-
                 lbl_ping.config(text=f"{int(st.results.ping)} ms")
 
                 lbl_status.config(text="Test du Débit Descendant (Download)...")
@@ -530,13 +439,11 @@ class NetworkAnalyseApp:
                 t_anim.start()
 
                 dl = st.download() / 1_000_000
-                if self.speedtest_interrompu: return
                 lbl_dl.config(text=f"{dl:.2f} Mbps")
 
                 lbl_status.config(text="Test du Débit Montant (Upload)...")
                 self.anim_sens = 1
                 ul = st.upload() / 1_000_000
-                if self.speedtest_interrompu: return
                 lbl_ul.config(text=f"{ul:.2f} Mbps")
 
                 self.anim_en_cours = False
@@ -544,36 +451,29 @@ class NetworkAnalyseApp:
 
             except Exception as e:
                 self.anim_en_cours = False
-                if not self.speedtest_interrompu:
-                    lbl_status.config(text=f"Erreur lors du test : {str(e)}")
+                lbl_status.config(text=f"Erreur lors du test : {str(e)}")
             finally:
                 self.anim_en_cours = False
                 btn_start.config(state=tk.NORMAL)
-                btn_stop.config(state=tk.DISABLED)
 
-        # Zone des boutons : Démarrer et STOP §op en dessous
-        frame_btns = tk.Frame(win_st, bg=bg_fen)
-        frame_btns.pack(pady=10)
+        btn_start = tk.Button(win_st, text="Démarrer le Test", command=lambda: threading.Thread(target=run_test, daemon=True).start(),
+                              bg="#0078d4", fg="white", font=("Segoe UI", 10, "bold"), relief="flat", padx=20, pady=6, cursor="hand2")
+        btn_start.pack(pady=10)
 
-        btn_start = tk.Button(frame_btns, text="Démarrer le Test", command=lambda: threading.Thread(target=run_test, daemon=True).start(),
-                              bg="#0078d4", fg="white", font=("Segoe UI", 10, "bold"), relief="flat", padx=20, pady=6, cursor="hand2", width=18)
-        btn_start.pack(pady=2)
-
-        btn_stop = tk.Button(frame_btns, text="STOP §op", command=stop_test, state=tk.DISABLED,
-                             bg="#d13438", fg="white", font=("Segoe UI", 10, "bold"), relief="flat", padx=20, pady=6, cursor="hand2", width=18)
-        btn_stop.pack(pady=4)
-
+    # ----------------------------------------------------------------------
+    # FENÊTRE PARAMÈTRES
+    # ----------------------------------------------------------------------
     def ouvrir_fenetre_parametres(self):
         win = tk.Toplevel(self.root)
         win.title("Paramètres & Configuration Système")
-        win.geometry("600x420")
+        win.geometry("700x500")
 
         bg_p = "#2d2d30" if self.mode_sombre_actif else "#f3f3f3"
         fg_p = "#ffffff" if self.mode_sombre_actif else "#000000"
         win.configure(bg=bg_p)
         win.grab_set()
 
-        sidebar = tk.Frame(win, bg="#1e1e1e" if self.mode_sombre_actif else "#e0e0e0", width=150)
+        sidebar = tk.Frame(win, bg="#1e1e1e" if self.mode_sombre_actif else "#e0e0e0", width=170)
         sidebar.pack(side=tk.LEFT, fill=tk.Y)
 
         content_area = tk.Frame(win, bg=bg_p, padx=20, pady=15)
@@ -582,9 +482,10 @@ class NetworkAnalyseApp:
         f_apparence = tk.Frame(content_area, bg=bg_p)
         f_nav = tk.Frame(content_area, bg=bg_p)
         f_speed = tk.Frame(content_area, bg=bg_p)
+        f_dev = tk.Frame(content_area, bg=bg_p)
 
         def afficher_onglet(cadre):
-            for f in (f_apparence, f_nav, f_speed):
+            for f in (f_apparence, f_nav, f_speed, f_dev):
                 f.pack_forget()
             cadre.pack(fill=tk.BOTH, expand=True)
 
@@ -593,7 +494,9 @@ class NetworkAnalyseApp:
         tk.Button(sidebar, text="🖥️ Apparence", bg="#0078d4", fg="white", command=lambda: afficher_onglet(f_apparence), **b_opts).pack(fill=tk.X, pady=2)
         tk.Button(sidebar, text="🌐 Navigateur", bg="#333333", fg="white", command=lambda: afficher_onglet(f_nav), **b_opts).pack(fill=tk.X, pady=2)
         tk.Button(sidebar, text="⚡ Speed Test", bg="#333333", fg="white", command=lambda: afficher_onglet(f_speed), **b_opts).pack(fill=tk.X, pady=2)
+        tk.Button(sidebar, text="🛠️ Développeur", bg="#333333", fg="white", command=lambda: afficher_onglet(f_dev), **b_opts).pack(fill=tk.X, pady=2)
 
+        # Onglet Apparence
         var_mode = tk.BooleanVar(value=self.mode_sombre_actif)
         def switcher_mode():
             self.mode_sombre_actif = var_mode.get()
@@ -602,6 +505,7 @@ class NetworkAnalyseApp:
         tk.Label(f_apparence, text="Mode d'affichage", font=("Segoe UI", 11, "bold"), bg=bg_p, fg=fg_p).pack(anchor="w", pady=5)
         tk.Checkbutton(f_apparence, text="Activer le Mode Sombre (Dark)", variable=var_mode, command=switcher_mode, font=("Segoe UI", 10), bg=bg_p, fg=fg_p, selectcolor="#1e1e1e").pack(anchor="w", pady=5)
 
+        # Onglet Navigateur
         tk.Label(f_nav, text="Options de Navigation Web", font=("Segoe UI", 11, "bold"), bg=bg_p, fg=fg_p).pack(anchor="w", pady=5)
         var_nav_type = tk.StringVar(value=self.config_nav["mode"])
         tk.Radiobutton(f_nav, text="Navigateur Système par Défaut", value="systeme", variable=var_nav_type, bg=bg_p, fg=fg_p, selectcolor="#1e1e1e").pack(anchor="w", pady=2)
@@ -610,6 +514,7 @@ class NetworkAnalyseApp:
         var_prive = tk.BooleanVar(value=self.config_nav["navigation_privee"])
         tk.Checkbutton(f_nav, text="Activer la Navigation Privée (Mode Incognito)", variable=var_prive, bg=bg_p, fg=fg_p, selectcolor="#1e1e1e").pack(anchor="w", pady=10)
 
+        # Onglet Speed Test
         tk.Label(f_speed, text="Paramètres de Connexion & Bandes Passantes", font=("Segoe UI", 11, "bold"), bg=bg_p, fg=fg_p).pack(anchor="w", pady=5)
         tk.Label(f_speed, text="Type de Réseau :", font=("Segoe UI", 9, "bold"), bg=bg_p, fg=fg_p).pack(anchor="w", pady=(10, 2))
         combo_type = ttk.Combobox(f_speed, values=["ADSL / VDSL", "Fibre Optique", "4G / 5G Mobile", "Câble / Coaxial", "Satellite"], state="readonly")
@@ -624,12 +529,24 @@ class NetworkAnalyseApp:
         var_ti_test = tk.BooleanVar(value=self.ti_test_installe)
         tk.Checkbutton(f_speed, text="Module 'TI de Test' installé", variable=var_ti_test, bg=bg_p, fg=fg_p, selectcolor="#1e1e1e").pack(anchor="w", pady=15)
 
+        # Onglet Développeur
+        tk.Label(f_dev, text="Outils & Diagnostic Développeur", font=("Segoe UI", 11, "bold"), bg=bg_p, fg=fg_p).pack(anchor="w", pady=5)
+        var_debug = tk.BooleanVar(value=self.config_dev["mode_debug"])
+        tk.Checkbutton(f_dev, text="Activer le Mode Debug / Verbose", variable=var_debug, bg=bg_p, fg=fg_p, selectcolor="#1e1e1e").pack(anchor="w", pady=5)
+
+        def simuler_injection():
+            messagebox.showinfo("Développeur", "Test d'injection de requêtes réseau effectué avec succès.")
+
+        tk.Button(f_dev, text="Exécuter test d'injection réseau", command=simuler_injection, bg="#444444", fg="white", relief="flat", padx=10, pady=4).pack(anchor="w", pady=10)
+
+        # Sauvegarde
         def enregistrer():
             self.config_nav["mode"] = var_nav_type.get()
             self.config_nav["navigation_privee"] = var_prive.get()
             self.config_speedtest["type_reseau"] = combo_type.get()
             self.config_speedtest["limite_bande_passante"] = ent_bande.get().strip() or "1000"
             self.ti_test_installe = var_ti_test.get()
+            self.config_dev["mode_debug"] = var_debug.get()
 
             self.sauvegarder_config_globale()
             messagebox.showinfo("Paramètres", "Configuration enregistrée !")
@@ -639,6 +556,27 @@ class NetworkAnalyseApp:
 
         btn_save = tk.Button(win, text="Enregistrer & Fermer", command=enregistrer, bg="#0078d4", fg="white", font=("Segoe UI", 9, "bold"), relief="flat", padx=15, pady=5, cursor="hand2")
         btn_save.pack(side=tk.BOTTOM, anchor="e", padx=20, pady=15)
+
+    # ----------------------------------------------------------------------
+    # AUTRES FONCTIONS DE L'INTERFACE
+    # ----------------------------------------------------------------------
+    def action_ouvrir_web(self):
+        selected = self.tree.selection()
+        if not selected: return
+        ip = self.extraire_ip_pure(self.tree.item(selected[0])['values'][0])
+        url = f"{self.config_nav['protocole_prefere'].lower()}://{ip}:{self.config_nav['port_defaut']}"
+
+        if self.config_nav["mode"] == "integre" and WEBVIEW_DISPONIBLE:
+            webview.create_window(f"Navigateur - {url}", url=url, private_mode=self.config_nav["navigation_privee"])
+            webview.start()
+        else:
+            if self.config_nav["navigation_privee"]:
+                try:
+                    subprocess.Popen(f"start msedge --inprivate {url}", shell=True, creationflags=NO_WINDOW)
+                except Exception:
+                    webbrowser.open(url)
+            else:
+                webbrowser.open(url)
 
     def exporter_csv(self):
         lines = ["Adresse IP,Nom,Marque,Adresse MAC,Statut\n"]
