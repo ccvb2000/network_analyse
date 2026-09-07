@@ -1,0 +1,13 @@
+{
+    "nav": {
+        "mode": "integre",
+        "navigation_privee": true,
+        "protocole_prefere": "HTTPS",
+        "port_defaut": "80"
+    },
+    "speedtest": {
+        "limite_bande_passante": "1000",
+        "type_reseau": "Satellite"
+    },
+    "ti_test_installe": true
+}

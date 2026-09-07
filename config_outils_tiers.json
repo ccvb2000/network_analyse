@@ -1,0 +1,23 @@
+{
+    "ssh": {
+        "autorise": true,
+        "type": "libre",
+        "nom": "Client OpenSSH Système",
+        "editeur": "OpenBSD Project",
+        "path": "ssh"
+    },
+    "rdp": {
+        "autorise": true,
+        "type": "proprietaire",
+        "nom": "Connexion Bureau à distance (MSTSC)",
+        "editeur": "Microsoft Corporation",
+        "path": "mstsc"
+    },
+    "putty": {
+        "autorise": false,
+        "type": "proprietaire_libre",
+        "nom": "PuTTY SSH Client",
+        "editeur": "Simon Tatham",
+        "path": "putty.exe"
+    }
+}
