@@ -70,4 +70,4 @@ GitHub : https://github.com/ccvb2000
 Reddit : https://www.reddit.com/r/HardwareReseau/
 Licence
 
-À choisir (par exemple MIT) : ajoute un fichier LICENSE au dépôt.
+Licence MIT
